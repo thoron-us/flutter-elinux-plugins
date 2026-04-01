@@ -76,6 +76,7 @@ class GstVideoPlayer {
   void DestroyPipeline();
   bool Preroll();
   void GetVideoSize(int32_t& width, int32_t& height);
+  void ReleaseLastHandoffCaps();
 #ifdef USE_EGL_IMAGE_DMABUF
   void UnrefEGLImage();
 #endif  // USE_EGL_IMAGE_DMABUF
@@ -93,7 +94,7 @@ class GstVideoPlayer {
   std::mutex mutex_event_completed_;
   std::shared_mutex mutex_buffer_;
   std::unique_ptr<VideoPlayerStreamHandler> stream_handler_;
-  GstCaps* cached_handoff_caps_ = nullptr;
+  GstCaps* last_handoff_caps_ = nullptr;
 
 #ifdef USE_EGL_IMAGE_DMABUF
   GstVideoInfo gst_video_info_;

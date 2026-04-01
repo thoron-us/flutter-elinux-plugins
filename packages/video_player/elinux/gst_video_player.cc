@@ -30,10 +30,6 @@ GstVideoPlayer::~GstVideoPlayer() {
 #ifdef USE_EGL_IMAGE_DMABUF
   UnrefEGLImage();
 #endif  // USE_EGL_IMAGE_DMABUF
-  if (cached_handoff_caps_) {
-    gst_caps_unref(cached_handoff_caps_);
-    cached_handoff_caps_ = nullptr;
-  }
   Stop();
   DestroyPipeline();
 }
@@ -627,6 +623,15 @@ void GstVideoPlayer::DestroyPipeline() {
   if (gst_.pre_convert_queue) {
     gst_.pre_convert_queue = nullptr;
   }
+
+  ReleaseLastHandoffCaps();
+}
+
+void GstVideoPlayer::ReleaseLastHandoffCaps() {
+  if (last_handoff_caps_) {
+    gst_caps_unref(last_handoff_caps_);
+    last_handoff_caps_ = nullptr;
+  }
 }
 
 std::string GstVideoPlayer::ParseUri(const std::string& uri) {
@@ -698,6 +703,7 @@ void GstVideoPlayer::HandoffHandler(GstElement* fakesink, GstBuffer* buf,
   auto* self = reinterpret_cast<GstVideoPlayer*>(user_data);
   auto* caps = gst_pad_get_current_caps(new_pad);
   if (!caps) {
+    self->ReleaseLastHandoffCaps();
     if (frame_count <= 5 || frame_count % 100 == 0) {
       std::cerr << "[HandoffHandler] frame " << frame_count
                 << " NO CAPS, buf_size=" << gst_buffer_get_size(buf)
@@ -718,13 +724,12 @@ void GstVideoPlayer::HandoffHandler(GstElement* fakesink, GstBuffer* buf,
               << std::endl;
   }
 
-  bool caps_changed =
-      !self->cached_handoff_caps_ ||
-      !gst_caps_is_equal(caps, self->cached_handoff_caps_);
+  if (caps != self->last_handoff_caps_) {
+    if (self->last_handoff_caps_) {
+      gst_caps_unref(self->last_handoff_caps_);
+      self->last_handoff_caps_ = nullptr;
+    }
 
-  if (caps_changed) {
-    std::cerr << "[HandoffHandler] caps changed, re-parsing (frame "
-              << frame_count << ")" << std::endl;
     auto* structure = gst_caps_get_structure(caps, 0);
 
     int width;
@@ -741,13 +746,11 @@ void GstVideoPlayer::HandoffHandler(GstElement* fakesink, GstBuffer* buf,
       std::cout << "Pixel buffer size: width = " << width
                 << ", height = " << height << std::endl;
     }
-    if (self->cached_handoff_caps_) {
-      gst_caps_unref(self->cached_handoff_caps_);
-    }
-    self->cached_handoff_caps_ = gst_caps_ref(caps);
-  }
 
-  gst_caps_unref(caps);
+    self->last_handoff_caps_ = caps;
+  } else {
+    gst_caps_unref(caps);
+  }
 
   std::lock_guard<std::shared_mutex> lock(self->mutex_buffer_);
   if (self->gst_.buffer) {
