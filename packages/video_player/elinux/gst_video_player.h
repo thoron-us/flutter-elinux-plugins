@@ -54,6 +54,7 @@ class GstVideoPlayer {
     GstElement* video_convert;
     GstElement* video_sink;
     GstElement* output;
+    GstElement* pre_convert_queue;
     GstBus* bus;
     GstBuffer* buffer;
   };
@@ -62,8 +63,16 @@ class GstVideoPlayer {
                              GstPad* new_pad, gpointer user_data);
   static GstBusSyncReply HandleGstMessage(GstBus* bus, GstMessage* message,
                                           gpointer user_data);
+  static void OnRtspPadAdded(GstElement* src, GstPad* new_pad,
+                              gpointer user_data);
+  static void OnDecodebinPadAdded(GstElement* src, GstPad* new_pad,
+                                   gpointer user_data);
+  static void OnDeepElementAdded(GstBin* bin, GstBin* sub_bin,
+                                  GstElement* element, gpointer user_data);
   std::string ParseUri(const std::string& uri);
   bool CreatePipeline();
+  bool CreateRtspPipeline();
+  bool CreatePlaybinPipeline();
   void DestroyPipeline();
   bool Preroll();
   void GetVideoSize(int32_t& width, int32_t& height);
@@ -74,8 +83,8 @@ class GstVideoPlayer {
   GstVideoElements gst_;
   std::string uri_;
   std::unique_ptr<uint32_t[]> pixels_;
-  int32_t width_;
-  int32_t height_;
+  int32_t width_ = 0;
+  int32_t height_ = 0;
   double volume_ = 1.0;
   double playback_rate_ = 1.0;
   bool mute_ = false;
@@ -84,12 +93,15 @@ class GstVideoPlayer {
   std::mutex mutex_event_completed_;
   std::shared_mutex mutex_buffer_;
   std::unique_ptr<VideoPlayerStreamHandler> stream_handler_;
+  GstCaps* cached_handoff_caps_ = nullptr;
 
 #ifdef USE_EGL_IMAGE_DMABUF
   GstVideoInfo gst_video_info_;
   GstEGLImage* gst_egl_image_ = NULL;
   GstGLContext* gst_gl_ctx_ = NULL;
   GstGLDisplayEGL* gst_gl_display_egl_ = NULL;
+  void* cached_egl_display_ = nullptr;
+  void* cached_egl_context_ = nullptr;
 #endif  // USE_EGL_IMAGE_DMABUF
 };
 
